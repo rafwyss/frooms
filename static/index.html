@@ -113,6 +113,14 @@
       </section>
 
       <p id="notice" class="message notice" role="status" hidden></p>
+      <!-- ETH asked us to take its room information down (app.js renderEthNotice): Study and Meet at ETH's locations. -->
+      <aside id="eth-notice" class="message info-box" aria-label="A note from frooms" hidden>
+        <button id="eth-notice-close" class="info-box-close" type="button" aria-label="Close this note">✕</button>
+        <p>Dear friends of frooms,</p>
+        <p>Sadly, we are no longer allowed to show ETH's rooms and their bookings, nor the occupancy, opening hours,
+          seats and room numbers of ETH's libraries and study spaces. We thank you very much for your support!</p>
+        <p>Your team @ frooms</p>
+      </aside>
       <!-- Buildings the list is filtered to, each with a way to its detail view. -->
       <div id="picked-bar" class="picked-bar" hidden></div>
 
@@ -173,6 +181,14 @@
         <template id="about-text">
           <p class="about-lead">Find your friends, free rooms, places to study and mensas to eat on campus at ETH and UZH.</p>
           <p class="about-tour">New here? The <a href="/?tutorial">tutorial</a> walks you through frooms, step by step.</p>
+          <!-- The same note as #eth-notice above Study's and Meet's lists. -->
+          <section class="about-eth">
+            <h3>A note on ETH's rooms</h3>
+            <p>Dear friends of frooms,</p>
+            <p>Sadly, we are no longer allowed to show ETH's rooms and their bookings, nor the occupancy, opening hours,
+              seats and room numbers of ETH's libraries and study spaces. We thank you very much for your support!</p>
+            <p>Your team @ frooms</p>
+          </section>
           <section>
             <h3>Who we are</h3>
             <p>We are an independent project by ETH students, supported by the <a href="https://sph.ethz.ch" target="_blank" rel="noopener">Student Project House</a> at ETH. We're students, not professional developers, yet hope our project may be of some use to you in your study life. We are always very happy to get <a href="#feedback" class="about-feedback">feedback</a>, so please help us improve our service for you. Have fun using frooms!</p>

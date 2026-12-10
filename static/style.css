@@ -1631,6 +1631,15 @@ body[data-sheet="full"] .map-view.full .map-note, body[data-sheet="full"] .map-v
 .notice[hidden] { display: none; }
 .notice { margin-top: 8px; border-left: 4px solid var(--muted); }
 
+/* ETH's room information taken down (app.js renderEthNotice): a note above Study's and Meet's lists, closed by its ✕. */
+.info-box { position: relative; margin-top: 8px; padding-right: 40px; border-left: 4px solid var(--accent, var(--muted)); }
+.info-box[hidden] { display: none; }
+.info-box p { margin: 0 0 6px; }
+.info-box p:last-child { margin-bottom: 0; }
+.info-box-close { position: absolute; top: 6px; right: 6px; width: 32px; height: 32px; border: 0; border-radius: 8px;
+  background: none; color: var(--muted); font: inherit; cursor: pointer; }
+.info-box-close:hover { background: var(--line); }
+
 /* Stars (static/places.js, app.js): the head's button, the action row's, and the You tab. */
 .sheet-star { flex: none; width: 38px; height: 38px; border: 0; border-radius: 10px; background: none; color: var(--muted); font: inherit; font-size: 1.35rem; line-height: 1; cursor: pointer; }
 .sheet-star[hidden] { display: none; }

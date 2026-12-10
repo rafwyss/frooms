@@ -125,7 +125,9 @@ def study_spaces() -> list[dict]:
             if SPACE_OVERRIDES.get(sid, {}).get("merge_into"):
                 continue  # shown as part of another space
             name = SPACE_OVERRIDES.get(sid, {}).get("name") or a.get("description") or a["title"]
-            spaces.append({"id": sid, "name": name, "room": a["title"]})
+            # ETH's study spaces without their room code (ETH asked us to stop showing it); mensas keep theirs.
+            mensa = (SPACE_OVERRIDES.get(sid, {}).get("category") or ("mensa" if str((a.get("roomType") or {}).get("code")) == "3300" else "")) == "mensa"
+            spaces.append({"id": sid, "name": name, "room": a["title"] if mensa else ""})
     return spaces
 
 
@@ -257,7 +259,8 @@ def render(base: Image.Image, style: dict, room: str | None, space: dict | None 
         for i, line in enumerate(lines):
             draw.text((cx, y + i * big.size), line, font=big, fill=style["room"], anchor="ms")
         last = y + (len(lines) - 1) * big.size
-        draw.text((cx, last + 80), space["room"], font=font(40, 600), fill=style["text"], anchor="ms")
+        if space["room"]:
+            draw.text((cx, last + 80), space["room"], font=font(40, 600), fill=style["text"], anchor="ms")
     elif room:
         big = room_font(draw, room)
         draw.text((cx, 245), "Join me in", font=small, fill=style["text"], anchor="ms")

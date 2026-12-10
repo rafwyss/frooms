@@ -13,6 +13,15 @@ For the room logic both still give identical answers. `scripts/golden.py` writes
 
 ## Web version (Cloudflare Worker)
 
+**ETH's room information is off** (December 2026, ETH asked us to stop showing it): with `ETH_INFO_OFF` `"1"` in
+`wrangler.jsonc` (`ethInfoOff` in `worker/index.ts`) the API leaves out ETH's rooms everywhere (lists, the map's counts,
+a room's page, search, Meet's filters, `/api/experiment`), and ETH's study spaces and libraries have no seats,
+occupancy, "usually this full", room codes (also on their share images), features, notices or opening hours (shown without a status, as open, so reports still
+work; mensas and cafeterias keep their hours; our own extra spaces keep everything). `/api/areas` says `eth_info: false`,
+and the page then shows a note above Study and Meet at ETH's locations and Meet says ETH's rooms are gone. UZH is
+unchanged. The cron still fetches and stores all of ETH's data, for the `private-frooms` preview (the version from
+before, tagged `private-frooms`). The tests run with it unset, plus one with it on.
+
 Requires Node 22.12+.
 
 ```bash

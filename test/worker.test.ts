@@ -603,6 +603,45 @@ describe("study spaces", () => {
     expect(body.fetched_at).toBeNull();
     expect((await get("/api/spaces?at=yesterday")).status).toBe(400);
   });
+
+  it("with ETH_INFO_OFF, shows ETH's spaces without seats, occupancy, usual or opening hours, and none of ETH's rooms", async () => {
+    storeLive(SUNDAY - 60_000);
+    const off = env({ ETH_INFO_OFF: "1" });
+    const body = (await (await get("/api/spaces?area=Z", off)).json()) as { fetched_at: string | null; spaces: Record<string, unknown>[] };
+    expect(body.fetched_at).toBeNull();
+    const eth = body.spaces.filter((s) => s.id !== "SPHZ" && !String(s.id).startsWith("U"));
+    expect(eth.every((s) => s.seats === null && s.occupancy === null && s.usual === null)).toBe(true);
+    // A library: no status, hours, features, notice or 24-hour access; open, so it can still be reported.
+    expect(body.spaces.find((s) => s.id === "HGH30.1")).toMatchObject({
+      room: "", open: true, until: null, opens_at: null, open_text: "", hours: [], features: [], notice: null, card24h: false,
+    });
+    expect(body.spaces.find((s) => s.id === "HGE20.0029")).toMatchObject({ room: "" });
+    // A mensa keeps its opening hours; our own spaces keep everything.
+    expect(body.spaces.find((s) => s.id === "MMB79")).toMatchObject({ open: false, seats: null, occupancy: null, opens_at: "2026-11-02T06:00+01:00" });
+    expect(body.spaces.find((s) => s.id === "SPHZ")).toMatchObject({ open: true, open_text: "Open for SPH projects", hours: ["Makerspace: Mon - Fri 08:00 - 20:00", "SPH projects: open 24/7"] });
+
+    // No ETH rooms anywhere: lists, the map's counts, a room's page, search, Meet's filters, the experiment.
+    expect((await get("/api/free?buildings=HG&area=Z", off)).status).toBe(400);
+    expect((await get("/api/room?room=HG+E+33.1&area=Z", off)).status).toBe(404);
+    const map = (await (await get("/api/map?area=Z&rooms=1", off)).json()) as { rooms: unknown[]; buildings: { building: string; rooms: { total: number } | null }[] };
+    expect(map.rooms).toEqual([]);
+    expect(map.buildings.every((b) => b.rooms !== null && b.rooms.total === 0)).toBe(true);
+    const later = (await (await get("/api/map?area=Z&at=2027-03-01T10:00", off)).json()) as typeof map;
+    expect(later.buildings.every((b) => b.rooms !== null && b.rooms.total === 0)).toBe(true);
+    const index = (await (await get("/api/index", off)).json()) as { rooms: [string, string][]; buildings: [string, string][] };
+    expect(index.rooms.filter(([, area]) => area === "Z" || area === "H")).toEqual([]);
+    expect(index.buildings).toContainEqual(["CAB", "Z"]);
+    const indexed = (index as unknown as { spaces: string[][] }).spaces;
+    expect(indexed.find((x) => x[0] === "HGH30.1")?.[3]).toBe("");
+    expect(indexed.find((x) => x[0] === "SPHZ")?.[3]).toBe("FHK, Clausiusstrasse 16");
+    expect(await (await get("/api/buildings?area=Z", off)).json()).toEqual([]);
+    const areas = (await (await get("/api/areas", off)).json()) as { eth_info: boolean; areas: { university: string; rooms: number }[] };
+    expect(areas.eth_info).toBe(false);
+    expect(areas.areas.filter((a) => a.university === "ETH").every((a) => a.rooms === 0)).toBe(true);
+    expect((await get("/api/experiment", off)).status).toBe(404);
+    expect(((await (await get("/api/areas")).json()) as { eth_info: boolean }).eth_info).toBe(true);
+    expect(eth.length).toBeGreaterThan(40);
+  });
 });
 
 describe("menus", () => {
