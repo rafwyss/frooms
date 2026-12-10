@@ -36,8 +36,8 @@ import {
 } from "./config";
 import { hasScreen, readEquipment } from "./equipment";
 import { BudgetExhausted, EthClient, ethBackoffUntil, mapLimit, noteBackoff, RateLimited } from "./eth";
-import { experimentSummary } from "./experiment";
 import { FeedbackError, feedbackEmail, saveFeedback } from "./feedback";
+import { experimentSummary } from "./experiment";
 import { buildingDetail, type MapRoom, type MapSpace, summarise } from "./map";
 import {
   cardMeal,
@@ -112,6 +112,8 @@ export interface Env extends SocialEnv, StatsEnv {
   DB: D1Database;
   FROOMS_CONTACT?: string;
   FROOMS_DISABLED?: string;
+  /** "1": ETH's room and study-space information is off (ethInfoOff); the prefetch still stores it. */
+  ETH_INFO_OFF?: string;
   RATE_LIMITER?: RateLimit;
   IMAGES?: ImagesBinding; // optional: dish photos are resized when it's configured, passed through otherwise
   FEEDBACK_LIMITER?: RateLimit;
@@ -155,9 +157,32 @@ function intParam(params: URLSearchParams, name: string): number | null {
 }
 
 /** ETH's raw catalogue, and every room: ETH's, then UZH's (worker/uzh.ts). */
+/**
+ * ETH asked us (December 2026) to stop showing its rooms' occupancy and information. With ETH_INFO_OFF "1" (wrangler.jsonc)
+ * ETH's rooms are left out of every answer (rooms()) and its study spaces lose what withoutEthInfo takes; the prefetch
+ * still fetches and stores all of it, for the private-frooms preview (which runs the version before this).
+ */
+const ethInfoOff = (env: Env) => env.ETH_INFO_OFF === "1";
+
+/** The rooms frooms shows: ETH's (unless ethInfoOff) and UZH's; `raw` is ETH's catalogue either way. */
 async function rooms(env: Env) {
   const [raw, uzh] = await Promise.all([readCatalogue(env.ROOMS), readUzhCatalogue(env.ROOMS)]);
-  return { raw, rooms: [...parseCatalogue(raw), ...parseUzhCatalogue(uzh.raw)] };
+  return { raw, rooms: [...(ethInfoOff(env) ? [] : parseCatalogue(raw)), ...parseUzhCatalogue(uzh.raw)] };
+}
+
+/**
+ * One of ETH's study spaces, libraries or mensas without what ETH asked us not to show: seats, occupancy, "usually this
+ * full", and for all but the mensas and cafeterias their opening hours and open state (shown without a status, as
+ * open, so reports still work), features, notices and 24-hour access. Our own extra spaces stay as they are.
+ */
+function withoutEthInfo<T extends object>(s: Space, entry: T, ctx: SpacesContext): T {
+  if (!ctx.ethOff || s.own) return entry;
+  const out = { ...entry, seats: null, occupancy: null };
+  if (s.category === "mensa") return out;
+  return {
+    ...out, features: [], hours: [], open_text: "", card24h: false, notice: null,
+    open: true, until: null, opens_at: null, open_until: null, card_only: false, meal: false,
+  };
 }
 
 /** A room's status from its allocations' blocks. A UZH room's fetched day without any block is free (ETH's always have some). */
@@ -453,13 +478,15 @@ interface SpacesContext {
   at: number;
   now: number;
   live: SpacesLive | null; // ETH's occupancy readings, for (about) now only
+  ethOff: boolean; // ethInfoOff: ETH's study spaces without withoutEthInfo's fields
 }
 
 async function spacesContext(env: Env, at: number, now: number): Promise<SpacesContext> {
   const day = zurichDate(at);
   const [all, live, times] = await Promise.all([places(env, now), readSpacesLive(env.DB, now), readMenuTimes(env.DB, day, addDays(day, 6))]);
   // Occupancy is a live estimate: only shown for (about) now.
-  return { all, times, day, at, now, live: Math.abs(at - now) <= OCCUPANCY_MAX_AGE_S * 1000 ? live : null };
+  const ethOff = ethInfoOff(env);
+  return { all, times, day, at, now, live: !ethOff && Math.abs(at - now) <= OCCUPANCY_MAX_AGE_S * 1000 ? live : null, ethOff };
 }
 
 const mealsOf = (intervals: [number, number][]) =>
@@ -547,7 +574,7 @@ const ownPlaces = (area: string, ctx: SpacesContext) => ctx.all.places.filter((p
 function partnerMensas(area: string, ctx: SpacesContext) {
   const partner = MENSA_PARTNERS[area];
   if (!partner) return [];
-  const study = ctx.all.spaces.filter((s) => s.area === partner && s.category === "mensa").map((s) => studyEntry(s, ctx));
+  const study = ctx.all.spaces.filter((s) => s.area === partner && s.category === "mensa").map((s) => withoutEthInfo(s, studyEntry(s, ctx), ctx));
   return [...study, ...ownPlaces(partner, ctx)].map((e) => ({ ...e, area: partner, partner: true }));
 }
 
@@ -566,7 +593,7 @@ async function spacesList(params: URLSearchParams, env: Env, extras = true) {
   if (isUzhArea(area)) answer = await uzhSpacesList(area, at, now, env);
   else {
     const ctx = await spacesContext(env, at, now);
-    const study = ctx.all.spaces.filter((s) => s.area === area).map((s) => studyEntry(s, ctx));
+    const study = ctx.all.spaces.filter((s) => s.area === area).map((s) => withoutEthInfo(s, studyEntry(s, ctx), ctx));
     answer = spacesAnswer<SpaceEntry>([...study, ...ownPlaces(area, ctx), ...partnerMensas(area, ctx)], at, ctx.live?.at ?? null, now);
   }
   return extras ? withSpaceExtras(answer, area, at, now, env) : answer;
@@ -643,6 +670,7 @@ async function flagships(entries: CardSource[], at: number, now: number, env: En
  * and the map's labels where no position is known.
  */
 async function withSpaceExtras<T extends { spaces: CardSource[] }>(answer: T, area: string, at: number, now: number, env: Env) {
+  const ethOff = ethInfoOff(env);
   const ids = answer.spaces.map((s) => s.id);
   const areas = mensaAreas(area);
   const micro = MICROWAVES.filter((m) => areas.includes(m.area));
@@ -654,7 +682,13 @@ async function withSpaceExtras<T extends { spaces: CardSource[] }>(answer: T, ar
   ]);
   return {
     ...answer,
-    spaces: answer.spaces.map((s) => ({ ...s, reports: reports?.get(s.id) ?? null, usual: usualField(usual.get(s.id), at), flagship: dishes.get(s.id) ?? null })),
+    // "Usually this full": not for ETH's spaces while ethInfoOff.
+    spaces: answer.spaces.map((s) => ({
+      ...s,
+      reports: reports?.get(s.id) ?? null,
+      usual: !ethOff || isUzhArea((s as { area?: string }).area ?? area) ? usualField(usual.get(s.id), at) : null,
+      flagship: dishes.get(s.id) ?? null,
+    })),
     microwaves: micro.map((m) => ({ ...m, reports: queues?.get(m.id) ?? null })),
     order: mensaOrder(area),
   };
@@ -860,7 +894,8 @@ async function mapSummary(params: URLSearchParams, env: Env) {
 
   const today = zurichDate(now);
   const day = zurichDate(at);
-  const stored = addDays(today, -HISTORY_DAYS) <= day && day <= addDays(today, PREFETCH_DAYS_AHEAD);
+  // With ethInfoOff ETH's locations have no rooms (rooms()): an empty list at every time, never "not stored".
+  const stored = (ethInfoOff(env) && !isUzhArea(area)) || (addDays(today, -HISTORY_DAYS) <= day && day <= addDays(today, PREFETCH_DAYS_AHEAD));
   const equip = params.get("equip") || null;
   if (equip !== null && equip !== "screen") throw new HttpError(400, "equip must be screen");
   const [{ rooms: all }, spaces] = await Promise.all([rooms(env), spacesList(params, env, false)]);
@@ -929,7 +964,7 @@ async function mapSummary(params: URLSearchParams, env: Env) {
 async function searchIndex(env: Env) {
   const now = Date.now();
   const areas = new Set([...AREAS, ...UZH_AREAS]);
-  const [{ rooms: all }, eth, uzh] = await Promise.all([rooms(env), places(env, now), readUzhLibraries(env.ROOMS, now)]);
+  const [{ raw, rooms: all }, eth, uzh] = await Promise.all([rooms(env), places(env, now), readUzhLibraries(env.ROOMS, now)]);
   const roomRows = all.filter((r) => areas.has(r.area)).map((r) => [roomPath(r), r.area, r.typecode, r.seats]);
   const placeOf = new Map(eth.places.filter((p) => p.space).map((p) => [p.space!, p]));
   const spaces: [string, string, string, string, string][] = [
@@ -946,6 +981,8 @@ async function searchIndex(env: Env) {
     if (b) buildings.set(`${area}|${b}`, [b, area]);
   };
   for (const r of all) if (areas.has(r.area)) add(r.building, r.area);
+  // ETH's buildings stay searchable with ethInfoOff (the map draws them), without their rooms.
+  if (ethInfoOff(env)) for (const r of parseCatalogue(raw)) if (areas.has(r.area)) add(r.building, r.area);
   for (const s of eth.spaces) if (areas.has(s.area)) add(s.building, s.area);
   for (const p of eth.places) if (areas.has(p.area)) add(p.building, p.area);
   for (const s of uzhLibraries(uzh.raw)) if (areas.has(s.area)) add(s.building, s.area);
@@ -1100,9 +1137,11 @@ async function api(url: URL, env: Env, client: EthClient): Promise<unknown> {
       return status(env);
     case "/api/areas": {
       const { raw, rooms: all } = await rooms(env);
-      const eth = areaList(raw).map((a) => ({ ...a, university: "ETH" }));
+      const off = ethInfoOff(env);
+      const eth = areaList(raw).map((a) => ({ ...a, ...(off ? { rooms: 0 } : {}), university: "ETH" }));
       const uzh = UZH_AREAS.map((area) => ({ area, name: UZH_CAMPUSES[area].label, rooms: all.filter((r) => r.area === area).length, university: "UZH" }));
-      return { default: DEFAULT_AREA, primary: [...AREAS, ...UZH_AREAS], areas: [...eth, ...uzh] };
+      // eth_info: false tells the page ETH's rooms and study-space information are off (its notice, Meet's message).
+      return { default: DEFAULT_AREA, primary: [...AREAS, ...UZH_AREAS], areas: [...eth, ...uzh], eth_info: !off };
     }
     case "/api/buildings": {
       const types = csv(p.get("types"));
@@ -1136,6 +1175,7 @@ async function api(url: URL, env: Env, client: EthClient): Promise<unknown> {
     case "/api/menus":
       return menus(p, env);
     case "/api/experiment":
+      if (ethInfoOff(env)) break; // ETH's bookings
       return experimentSummary(env.DB, await readCatalogue(env.ROOMS));
   }
   throw new HttpError(404, "Not found");

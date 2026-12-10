@@ -35,6 +35,7 @@ export interface Space {
   eth: { open: boolean; nextOpen: IsoDate | null }; // ETH's own state when the list was fetched
   shown_hours?: string[]; // the opening-hours lines shown instead of `hours` (our extra spaces)
   open_text?: string; // the status while open, instead of "Open" (our extra spaces: "Open for SPH projects")
+  own?: boolean; // one of our extra spaces (data/overrides.json), not from ETH's list
 }
 
 /** One reading from the occupancy feed. */
@@ -135,7 +136,7 @@ export function parseSpaces(raw: unknown[]): Space[] {
     for (const area of [x.area, ...x.alsoIn]) {
       merged.push({
         id: x.id, room: x.room, name: x.name, category: x.category, building: x.building, area, seats: x.seats,
-        features: [], hours: x.hours, card24h: false, notice: x.notice, info_url: x.infoUrl, eth: { open: false, nextOpen: null },
+        features: [], hours: x.hours, card24h: false, notice: x.notice, info_url: x.infoUrl, eth: { open: false, nextOpen: null }, own: true,
         ...(x.shownHours ? { shown_hours: x.shownHours } : {}),
         ...(x.openText ? { open_text: x.openText } : {}),
       });

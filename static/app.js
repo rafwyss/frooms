@@ -1474,6 +1474,7 @@ function showWarning(failed) {
 /** Reload the list and the map (the map only asks again when its time or area changed, or after a minute). */
 async function refresh() {
   clearTimeout(refreshTimer);
+  renderEthNotice();
   if (state.now) refreshTimer = setTimeout(() => {
     refresh();
     refreshPlace();
@@ -1518,8 +1519,39 @@ async function refreshStudyRooms(mapLoad) {
   if (state.spaces?.area === state.area) renderSpaces();
 }
 
+/** Whether ETH's room information is off (ETH asked us to take it down) and the location is one of ETH's. */
+const ethInfoOff = () => state.ethInfo === false && university() === "ETH";
+
+/**
+ * The note that ETH's room information is gone: above Study's and Meet's lists at ETH's locations, until its ✕ is
+ * clicked (remembered in this browser).
+ */
+function renderEthNotice() {
+  const box = $("#eth-notice");
+  let closed = false;
+  try {
+    closed = localStorage.getItem(ETH_NOTICE_STORE) === "1";
+  } catch { /* storage off: shown every time */ }
+  box.hidden = closed || !ethInfoOff() || !["study", "rooms"].includes(state.mode);
+  if (box.dataset.ready) return;
+  box.dataset.ready = "1";
+  $("#eth-notice-close").addEventListener("click", () => {
+    try {
+      localStorage.setItem(ETH_NOTICE_STORE, "1");
+    } catch { /* closed for this visit only */ }
+    box.hidden = true;
+  });
+}
+
 /** Meet: the area's rooms from the map's /api/map answer, or per building from /api/free beyond the stored range. */
 async function refreshRooms(mapLoad) {
+  if (ethInfoOff()) {
+    clearResults();
+    showWarning([]);
+    $("#asof").textContent = "";
+    showMessage("frooms no longer shows ETH's rooms. UZH's are still here: pick a UZH location at the top.");
+    return;
+  }
   if (navigator.onLine === false) {
     clearResults();
     showWarning([]);
@@ -3170,6 +3202,8 @@ function initFeedback() {
 // --- usage counters (plans/PLAN_ADMIN_STATS.md, 5.5): daily totals, no identifier, one beacon when the page is hidden ---
 
 const STATS_STORE = "frooms.stats";
+/** "1" once the ETH note (renderEthNotice) was closed in this browser. */
+const ETH_NOTICE_STORE = "frooms.eth-notice";
 const STATS_INSTALL = "frooms.stats.install"; // the local date the installed app was last counted (never sent)
 const STATS_GAP_MS = 60_000;
 let statsMemory = { c: {} }; // when local storage fails
@@ -3272,6 +3306,8 @@ async function init() {
   try {
     const [areas, dates] = await Promise.all([getJSON("/api/areas"), getJSON("/api/dates")]);
     state.areas = areas;
+    // false: the Worker no longer shows ETH's rooms and study-space information (worker/index.ts ethInfoOff).
+    state.ethInfo = areas.eth_info !== false;
     if (!areas.areas.some((a) => a.area === state.area)) state.area = areas.default;
     renderAreas();
     renderMapAreas();

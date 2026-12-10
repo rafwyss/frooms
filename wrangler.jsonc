@@ -62,6 +62,10 @@
     // Optional contact sent to ETH in the User-Agent; set FROOMS_DISABLED to "1" to pause the API.
     "FROOMS_CONTACT": "info@frooms.ch",
     "FROOMS_DISABLED": "",
+    // "1": ETH's rooms and its study spaces' seats, occupancy, "usually this full" and opening hours are off (ETH asked
+    // us to stop showing them, December 2026; worker/index.ts ethInfoOff). The cron keeps fetching all of it for the
+    // private-frooms preview, which runs the version from before.
+    "ETH_INFO_OFF": "1",
     // SWITCH edu-ID sign-in (worker/auth.ts). The secrets EDUID_CLIENT_SECRET and SESSION_KEY are set with
     // `npx wrangler secret put`; previews read the same ones. The secret ADMIN_IDS (comma-separated users.id) opens
     // /admin (worker/admin.ts); unset, nobody can.
