@@ -173,14 +173,14 @@ async function rooms(env: Env) {
 /**
  * One of ETH's study spaces, libraries or mensas without what ETH asked us not to show: seats, occupancy, "usually this
  * full", and for all but the mensas and cafeterias their opening hours and open state (shown without a status, as
- * open, so reports still work), features, notices and 24-hour access. Our own extra spaces stay as they are.
+ * open, so reports still work), room codes, features, notices and 24-hour access. Our own extra spaces stay as they are.
  */
 function withoutEthInfo<T extends object>(s: Space, entry: T, ctx: SpacesContext): T {
   if (!ctx.ethOff || s.own) return entry;
   const out = { ...entry, seats: null, occupancy: null };
   if (s.category === "mensa") return out;
   return {
-    ...out, features: [], hours: [], open_text: "", card24h: false, notice: null,
+    ...out, room: "", features: [], hours: [], open_text: "", card24h: false, notice: null,
     open: true, until: null, opens_at: null, open_until: null, card_only: false, meal: false,
   };
 }
@@ -966,10 +966,12 @@ async function searchIndex(env: Env) {
   const areas = new Set([...AREAS, ...UZH_AREAS]);
   const [{ raw, rooms: all }, eth, uzh] = await Promise.all([rooms(env), places(env, now), readUzhLibraries(env.ROOMS, now)]);
   const roomRows = all.filter((r) => areas.has(r.area)).map((r) => [roomPath(r), r.area, r.typecode, r.seats]);
+  // With ethInfoOff ETH's study spaces have no room code (withoutEthInfo); mensas and our own spaces keep theirs.
+  const roomOf = (s: Space) => (ethInfoOff(env) && !s.own && s.category !== "mensa" ? "" : s.room);
   const placeOf = new Map(eth.places.filter((p) => p.space).map((p) => [p.space!, p]));
   const spaces: [string, string, string, string, string][] = [
     ...eth.spaces.filter((s) => areas.has(s.area)).map((s): [string, string, string, string, string] =>
-      [s.id, s.area, s.name, s.room, s.category === "mensa" ? (placeOf.get(s.id)?.kind ?? "cafe") : s.category]),
+      [s.id, s.area, s.name, roomOf(s), s.category === "mensa" ? (placeOf.get(s.id)?.kind ?? "cafe") : s.category]),
     ...eth.places.filter((p) => !p.space && areas.has(p.area)).map((p): [string, string, string, string, string] =>
       [p.id, p.area, p.name, [p.building, p.floor].filter(Boolean).join(" "), p.kind]),
     ...uzhLibraries(uzh.raw).filter((s) => areas.has(s.area)).map((s): [string, string, string, string, string] =>

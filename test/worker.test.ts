@@ -613,8 +613,9 @@ describe("study spaces", () => {
     expect(eth.every((s) => s.seats === null && s.occupancy === null && s.usual === null)).toBe(true);
     // A library: no status, hours, features, notice or 24-hour access; open, so it can still be reported.
     expect(body.spaces.find((s) => s.id === "HGH30.1")).toMatchObject({
-      open: true, until: null, opens_at: null, open_text: "", hours: [], features: [], notice: null, card24h: false,
+      room: "", open: true, until: null, opens_at: null, open_text: "", hours: [], features: [], notice: null, card24h: false,
     });
+    expect(body.spaces.find((s) => s.id === "HGE20.0029")).toMatchObject({ room: "" });
     // A mensa keeps its opening hours; our own spaces keep everything.
     expect(body.spaces.find((s) => s.id === "MMB79")).toMatchObject({ open: false, seats: null, occupancy: null, opens_at: "2026-11-02T06:00+01:00" });
     expect(body.spaces.find((s) => s.id === "SPHZ")).toMatchObject({ open: true, open_text: "Open for SPH projects", hours: ["Makerspace: Mon - Fri 08:00 - 20:00", "SPH projects: open 24/7"] });
@@ -630,6 +631,9 @@ describe("study spaces", () => {
     const index = (await (await get("/api/index", off)).json()) as { rooms: [string, string][]; buildings: [string, string][] };
     expect(index.rooms.filter(([, area]) => area === "Z" || area === "H")).toEqual([]);
     expect(index.buildings).toContainEqual(["CAB", "Z"]);
+    const indexed = (index as unknown as { spaces: string[][] }).spaces;
+    expect(indexed.find((x) => x[0] === "HGH30.1")?.[3]).toBe("");
+    expect(indexed.find((x) => x[0] === "SPHZ")?.[3]).toBe("FHK, Clausiusstrasse 16");
     expect(await (await get("/api/buildings?area=Z", off)).json()).toEqual([]);
     const areas = (await (await get("/api/areas", off)).json()) as { eth_info: boolean; areas: { university: string; rooms: number }[] };
     expect(areas.eth_info).toBe(false);

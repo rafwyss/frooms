@@ -1113,7 +1113,7 @@ function spaceInviteUrl(s, mode = state.mode) {
 }
 
 function spaceInviteText(s, at) {
-  const where = `${s.name} (${s.room})`;
+  const where = s.room ? `${s.name} (${s.room})` : s.name; // ETH's study spaces have no room code any more
   if (!state.now) return `Let's meet at ${where}, ${weekday(at)} ${hhmm(at)}!`;
   return s.category === "mensa" ? `Join me at ${where}!` : `I'm at ${where}, come join me!`;
 }
@@ -1549,7 +1549,7 @@ async function refreshRooms(mapLoad) {
     clearResults();
     showWarning([]);
     $("#asof").textContent = "";
-    showMessage("frooms no longer shows ETH's rooms. UZH's are still here: pick a UZH location at the top.");
+    showMessage("frooms no longer shows ETH's rooms.");
     return;
   }
   if (navigator.onLine === false) {
