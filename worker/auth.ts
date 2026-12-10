@@ -3,7 +3,8 @@
 // nothing else). After that everything is frooms' own: a random session token in an HttpOnly cookie, its SHA-256 in
 // the accounts database.
 //
-// Sign-in works only on frooms.ch (database ACCOUNTS) and on the fixed preview host PREVIEW_AUTH_HOST (ACCOUNTS_DEV).
+// Sign-in works only on frooms.ch (database ACCOUNTS) and on the fixed preview hosts in PREVIEW_AUTH_HOST
+// (comma-separated, database ACCOUNTS_DEV).
 // Every other host (ordinary previews, localhost) has it off. There is no dev login, not even behind a flag.
 
 import { batchWithBump, bumpFor } from "./stats";
@@ -23,7 +24,7 @@ export interface AuthEnv {
 export interface AuthConfig {
   db: D1Database;
   kv?: KVNamespace;
-  origin: string; // "https://frooms.ch" or "https://<PREVIEW_AUTH_HOST>"
+  origin: string; // "https://frooms.ch" or "https://<one of PREVIEW_AUTH_HOST>"
   issuer: string;
   clientId: string;
   secret: string;
@@ -102,14 +103,18 @@ const formEncode = (s: string) => new URLSearchParams([["", s]]).toString().slic
 
 /**
  * The accounts setup for this request's host, or null when sign-in is off here: only frooms.ch (ACCOUNTS) and the
- * fixed preview host (ACCOUNTS_DEV), over HTTPS, with every secret and variable present.
+ * fixed preview hosts (ACCOUNTS_DEV), over HTTPS, with every secret and variable present.
  */
+/** The preview hosts with sign-in: PREVIEW_AUTH_HOST, comma-separated. Each needs its redirect URI at SWITCH. */
+const previewHosts = (env: AuthEnv) =>
+  (env.PREVIEW_AUTH_HOST ?? "").split(",").map((h) => h.trim()).filter(Boolean);
+
 export function authConfig(request: Request, env: AuthEnv): AuthConfig | null {
   const url = new URL(request.url);
   if (url.protocol !== "https:") return null;
   let db: D1Database | undefined;
   if (url.hostname === PRODUCTION_HOST) db = env.ACCOUNTS;
-  else if (env.PREVIEW_AUTH_HOST && url.hostname === env.PREVIEW_AUTH_HOST) db = env.ACCOUNTS_DEV;
+  else if (previewHosts(env).includes(url.hostname)) db = env.ACCOUNTS_DEV;
   if (!db || !env.EDUID_ISSUER || !env.EDUID_CLIENT_ID || !env.EDUID_CLIENT_SECRET) return null;
   if (!env.SESSION_KEY || env.SESSION_KEY.length < 32) return null;
   return {

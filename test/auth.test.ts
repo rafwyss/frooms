@@ -503,6 +503,17 @@ describe("hosts", () => {
     expect((await me(session, "frooms.ch")).status).toBe(401); // a preview session is no production session
   });
 
+  it("PREVIEW_AUTH_HOST may list several preview hosts, each with sign-in against ACCOUNTS_DEV", async () => {
+    const other = "private-frooms-fruum.fruum.workers.dev";
+    const e = env({ PREVIEW_AUTH_HOST: `${PREVIEW}, ${other}` });
+    for (const host of [PREVIEW, other]) {
+      const cfg = authConfig(new Request(`https://${host}/auth/login`), e)!;
+      expect(cfg.db).toBe(e.ACCOUNTS_DEV);
+      expect(cfg.origin).toBe(`https://${host}`);
+    }
+    expect(authConfig(new Request("https://abc123-fruum.fruum.workers.dev/auth/login"), e)).toBeNull();
+  });
+
   it("every other host has sign-in off", async () => {
     for (const host of ["https://abc123-fruum.fruum.workers.dev", "http://localhost:8787", "http://frooms.ch", "https://www.frooms.ch"]) {
       const res = await call(`${host}/auth/login`);

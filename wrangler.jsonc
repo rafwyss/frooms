@@ -40,7 +40,7 @@
   "d1_databases": [
     { "binding": "DB", "database_name": "fruum", "database_id": "0d23dacc-dd35-4788-a508-054873eb128f", "migrations_dir": "migrations" },
     // Accounts (plans/PLAN_ACCOUNTS.md, worker/auth.ts), both in the EU jurisdiction: frooms.ch uses ACCOUNTS, the fixed
-    // preview host (PREVIEW_AUTH_HOST) ACCOUNTS_DEV, so test accounts never reach production. Every other host has
+    // preview hosts (PREVIEW_AUTH_HOST) ACCOUNTS_DEV, so test accounts never reach production. Every other host has
     // sign-in off. Migrations in migrations-accounts/, applied by hand (CLAUDE.md). Usage counters (`stats_days`,
     // worker/stats.ts): one row write per beacon (a visit sends one or two) and one per counted account action, so
     // under 3k writes a day at 1,000 visits, within the free 100k next to the roughly 65k `fruum` uses.
@@ -67,7 +67,9 @@
     // /admin (worker/admin.ts); unset, nobody can.
     "EDUID_ISSUER": "https://login.eduid.ch/",
     "EDUID_CLIENT_ID": "frooms_ch_frooms",
-    "PREVIEW_AUTH_HOST": "accounts-preview-fruum.fruum.workers.dev",
+    // The preview hosts with sign-in (ACCOUNTS_DEV), comma-separated; each has its redirect URI registered at SWITCH.
+    // private-frooms: the version kept for friends (upload with `--preview-alias private-frooms`).
+    "PREVIEW_AUTH_HOST": "accounts-preview-fruum.fruum.workers.dev,private-frooms-fruum.fruum.workers.dev",
     // The admin page's visits from Cloudflare Web Analytics (GraphQL API, worker/admin.ts): this account and the site,
     // whose tag is in the Web Analytics dashboard's URL (siteTag~in=...); it is not the token in static/index.html's
     // beacon. The read-only token is the secret CF_ANALYTICS_TOKEN; unset, the page links to the Web Analytics dashboard.
